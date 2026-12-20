@@ -1,0 +1,28 @@
+parameters{
+    keyOne as string,
+    keyTwo as string
+}
+source(allowSchemaDrift: true,
+    validateSchema: false,
+    ignoreNoFilesFound: false) ~> NewFile
+source(allowSchemaDrift: true,
+    validateSchema: false,
+    ignoreNoFilesFound: false) ~> OldFile
+NewFile derive(k1 = trim(toString(byName($keyOne))),
+               k2 = trim(toString(byName($keyTwo)))) ~> NewColumns
+OldFile derive(k1 = trim(toString(byName($keyOne))),
+               k2 = trim(toString(byName($keyTwo)))) ~> OldColumns
+NewColumns filter(!isNull(k1) && !isNull(k2) && k1 != '' && k2 != '') ~> ValidNew
+OldColumns filter(!isNull(k1) && !isNull(k2) && k1 != '' && k2 != '') ~> ValidOld
+ValidNew aggregate(groupBy(k1, k2), copies = count()) ~> UniqueNew
+UniqueNew, ValidOld exists(UniqueNew@k1 == ValidOld@k1 && UniqueNew@k2 == ValidOld@k2,
+    negate: true,
+    broadcast: 'auto') ~> OnlyNew
+OnlyNew aggregate(new_keys = count()) ~> Totals
+Totals sink(validateSchema: false,
+    skipDuplicateMapInputs: true,
+    skipDuplicateMapOutputs: true,
+    store: 'cache',
+    format: 'inline',
+    output: true,
+    saveOrder: 1) ~> Report

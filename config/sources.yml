@@ -1,0 +1,24 @@
+source_crm/cust_info.csv:
+  columns: [cst_id, cst_key, cst_firstname, cst_lastname, cst_marital_status, cst_gndr, cst_create_date]
+  key: [cst_id]
+
+source_crm/prd_info.csv:
+  columns: [prd_id, prd_key, prd_nm, prd_cost, prd_line, prd_start_dt, prd_end_dt]
+  key: [prd_id]
+
+source_crm/sales_details.csv:
+  columns: [sls_ord_num, sls_prd_key, sls_cust_id, sls_order_dt, sls_ship_dt, sls_due_dt, sls_sales, sls_quantity, sls_price]
+  # Use a line ID if a product can appear twice on the same order.
+  key: [sls_ord_num, sls_prd_key]
+
+source_erp/CUST_AZ12.csv:
+  columns: [CID, BDATE, GEN]
+  key: [CID]
+
+source_erp/LOC_A101.csv:
+  columns: [CID, CNTRY]
+  key: [CID]
+
+source_erp/PX_CAT_G1V2.csv:
+  columns: [ID, CAT, SUBCAT, MAINTENANCE]
+  key: [ID]
