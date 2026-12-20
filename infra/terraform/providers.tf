@@ -1,13 +1,9 @@
-terraform {
-  required_providers {
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~>4.0"
-    }
-  }
-}
 provider "azurerm" {
   features {}
-  subscription_id = var.subscription_id
 
+  # ARM_SUBSCRIPTION_ID selects the subscription. Plans must not register providers.
+  resource_provider_registrations = "none"
+  storage_use_azuread             = true
 }
+
+data "azurerm_client_config" "current" {}
