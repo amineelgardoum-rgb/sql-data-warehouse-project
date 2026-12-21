@@ -8,8 +8,8 @@ root provisions the Azure Blob backend. Each root has its own state key.
 | Component | Responsibility |
 | --- | --- |
 | Terraform | Provision the lake, four containers, empty factory, identities and role assignments. |
-| Python deployment on `ingestion` | Publish the linked service, datasets and copy pipelines through the Azure SDK when definitions change. |
-| Python batch on `ingestion` | Validate the CSVs, upload to Landing, publish the manifest last, trigger the deployed master pipeline with the batch ID and monitor the run. |
+| Python deployment | Publish the linked service, datasets and copy pipelines through the Azure SDK when definitions change. |
+| Python batch | Validate the CSVs, upload to Landing, publish the manifest last, trigger the deployed master pipeline with the batch ID and monitor the run. |
 | Azure Data Factory | Read the manifest and copy bytes from Landing to Bronze. |
 
 A new batch must reuse the deployed pipeline. There is no Terraform hook that starts
@@ -42,10 +42,10 @@ The old Azure group `rg-dataops-platforme`, lake `staminedataops2026` and factor
 grant remains in the archived state. Nothing here removes Azure resources or
 transfers ownership of the previous factory to Python.
 
-1. Keep Terraform changes on `infra`. Start infrastructure work from this branch
-   and target it in pull requests. Keep SQL on `main`, Python and ADF definitions
-   on `ingestion`, and CSVs on `dataset`. Merging these branches together can
-   remove files because they share an earlier project history.
+1. Sync `infra` with `main` before changing Terraform. Open a pull request from
+   `infra` into `main`. Both branches contain the complete project. Review
+   the [branch guide](../../README.md#how-the-branches-work) and keep CSVs
+   on `dataset`.
 2. Start with empty dev state in a dedicated account. Never initialize this
    platform root with legacy state. On another existing checkout, isolate any old
    local state, ADF files and cached backend settings before initializing.

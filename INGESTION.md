@@ -1,6 +1,6 @@
 # Azure data warehouse · Python ingestion and change detection
 
-This branch prepares CRM and ERP files for a warehouse on Azure. Python reads
+The ingestion application prepares CRM and ERP files for a warehouse on Azure. Python reads
 one Git snapshot and produces a **batch manifest**, a JSON inventory of the
 files and their checksums. A second command uses the Azure SDK to generate
 Azure Data Factory (ADF) definitions for counting new business keys in Bronze.
@@ -14,10 +14,10 @@ Mapping Data Flow remains a preview and is excluded from the copy test.
 ## Run ingestion with Make
 
 From the repository root, use GNU Make, Bash, Git, Python 3.11+ and uv.
-Run `make` to list targets. Start ingestion changes from `ingestion` and target
-that branch in pull requests. The [Actions guide](docs/ingestion-actions.md)
+Run `make` to list targets. Sync `ingestion` with `main` before editing and open
+a pull request from `ingestion` into `main`. The [Actions guide](docs/ingestion-actions.md)
 covers delivery. The [walkthrough](docs/ingestion/README.md) traces one batch.
-Terraform lives on `infra` and the SQL warehouse lives on `main`.
+See the [branch guide](README.md#how-the-branches-work) for the PR workflow.
 
 ```bash
 make setup
@@ -73,7 +73,7 @@ original environment, commit and master run ID.
 ## Run it in five minutes
 
 Use Git, Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). Start in
-the repository root on `ingestion`. The CSVs live on the
+the repository root on `main` or `ingestion`. The CSVs live on the
 separate `dataset` branch. You can read them without switching branches.
 
 ```bash
@@ -215,7 +215,7 @@ The flow returns a count, not a list of changed rows or a database change log.
 
 The CDC caller and baseline persistence are pending. The binary transfer
 uses a separate deployment command. Terraform owns the infrastructure.
-See the [Terraform setup and runbook](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/README.md) for identities,
+See the [Terraform setup and runbook](infra/terraform/README.md) for identities,
 container access, state management and the original SQL migration baseline.
 
 ## Test and troubleshoot

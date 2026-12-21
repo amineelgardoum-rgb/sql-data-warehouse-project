@@ -2,29 +2,57 @@
 
 A comprehensive data warehouse implementation using a medallion architecture (Bronze → Silver → Gold) for sales analytics.
 
-## Where to make changes
+## How the branches work
 
-| Branch | Owns | Start a change from |
-| --- | --- | --- |
-| `main` | SQL Server warehouse, SQL checks, catalog and diagrams | `git switch -c feature/sql/customer-view main` |
-| `ingestion` | Python validation, source contracts, ADF pipelines, tests and app delivery | `git switch -c feature/ingestion/new-source ingestion` |
-| `infra` | Terraform, Azure resources, identities and access | `git switch -c feature/infra/lake-access infra` |
-| `dataset` | CRM and ERP CSV snapshots and their validation workflow | `git switch -c data/sales-update dataset` |
+`main` contains the SQL warehouse, Terraform, Python, ADF definitions and tests.
+The `infra` and `ingestion` branches start with the same project. Limit each pull
+request (PR) to the files needed for that change. Keep the other directories
+in place.
 
-Open each pull request against the branch you started from. Use the updated
-local branch or its `origin/<branch>` equivalent after fetching. Keep these
-four branches separate. Merging one into another can delete unrelated files
-because they share an earlier project history.
+| Work | Branch | PR target | Guide |
+| --- | --- | --- | --- |
+| Azure resources and permissions | `infra` | `main` | [Terraform](infra/terraform/README.md) |
+| Python, ADF and source contracts | `ingestion` | `main` | [Ingestion](INGESTION.md) · [Actions](docs/ingestion-actions.md) |
+| SQL, warehouse tests and catalog | `feature/sql/<topic>` from `main` | `main` | [SQL setup](#-setup-instructions) |
+| CSV snapshots | `data/<topic>` from `dataset` | `dataset` | [Data validation](docs/ingestion-actions.md) |
 
-For example, to add a sales column, update the source contract and tests on
-`ingestion` first. Once that release passes, submit the CSV on `dataset`.
-Change the warehouse SQL on `main` if it needs the new column.
+### Example Terraform pull request
 
-For manual GitHub Actions runs, select `ingestion` to publish ADF definitions
-or `dataset` to validate and ingest data. The two entries on the default
-branch only explain which branch to select. See the
-[workflow guide](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/ingestion/docs/ingestion-actions.md)
-for setup.
+Start with a clean checkout. Bring in the latest code before editing.
+
+```bash
+git fetch origin
+git switch infra
+git merge --ff-only origin/infra
+git merge origin/main
+```
+
+After editing the storage configuration, check the changes and run the tests
+in an initialized Terraform checkout.
+
+```bash
+terraform -chdir=infra/terraform fmt -check -recursive
+terraform -chdir=infra/terraform validate
+terraform -chdir=infra/terraform test
+git add infra/terraform/storage.tf
+git diff --cached
+git commit -m "Update lake storage configuration"
+git diff --name-status origin/main...HEAD
+git push -u origin infra
+```
+
+On GitHub, choose **base `main`** and **compare `infra`**. Review **Files changed**
+before merging. If unrelated files appear as deleted, stop and correct the
+branch. Use a merge commit for these long-lived branches so Git remembers
+which changes have already landed. Keep the branch after merging.
+
+Follow the same process for `ingestion`, using `make check` and staging only
+the relevant application files. A fresh clone can use
+`make dry-run REF=origin/dataset` to read the CSVs without changing branches.
+
+**Keep `dataset` separate.** Start CSV updates from `origin/dataset` and target
+`dataset` in the PR. The application reads the data by Git commit. Merging
+`dataset` and `main` together would mix their histories and files.
 
 ---
 
@@ -367,6 +395,12 @@ ORDER BY revenue DESC;
 ```
 sql-data-warehouse-project/
 │
+├── .github/workflows/       # CI and manual workflow entry points
+├── infra/terraform/         # Azure resources, bootstrap and tests
+├── config/sources.yml       # CSV contracts
+├── src/
+│   ├── ingestion/           # Git snapshot validation and upload
+│   └── orchestration/       # ADF definitions and transfer
 ├── scripts/
 │   ├── bronze/
 │   │   ├── ddl_bronze.sql
@@ -380,10 +414,13 @@ sql-data-warehouse-project/
 │       └── ddl_gold.sql
 │
 ├── docs/
+│   ├── ingestion/
 │   └── data_catalog.md
 │
-├── tests/
-│
+├── tests/                   # SQL checks and Python tests
+├── Makefile
+├── INGESTION.md
+├── TRANSFER.md
 ├── LICENSE
 └── README.md
 ```

@@ -312,7 +312,7 @@ article h2 a{float:right;font:500 12px var(--font-mono);text-decoration:none;mar
 <div class="jump">Select a component to open its explanation. <a href="#s2">Command map</a><a href="#s4">ADF activities</a><a href="#s5">Permissions</a><a href="#s8">CDC preview</a></div>
 <article>
 <p><strong>Start with one question. Where are the bytes right now?</strong> The dry run reads Git. Upload publishes a complete batch in Landing. Run tells Azure Data Factory (ADF) to copy the files to Bronze. Verification reads Bronze back. Python runs on the local machine today. ADF executes the copy in Azure.</p>
-<p>This describes the working tree on <code>ingestion</code>. The local snapshot tests exercise simulated storage. The last development access check denied the local user access to list blobs in both containers. The live copy remains unverified.</p>
+<p>This describes the ingestion code on <code>main</code>. The local snapshot tests exercise simulated storage. The last development access check denied the local user access to list blobs in both containers. The live copy remains unverified.</p>
 <h2 id="s1">1. Follow one file<a href="#top">↑ Diagram</a></h2>
 <p>Trace <code>source_crm/cust_info.csv</code> through the reference commit <code>60ff51b26886a094ce1cf7750c051c1461fdecaa</code>. Below, <code>B</code> stands for the full 64-character batch ID.</p>
 <div class="scroll"><table>
@@ -361,7 +361,7 @@ article h2 a{float:right;font:500 12px var(--font-mono);text-decoration:none;mar
 </tr>
 </tbody>
 </table></div>
-<p>The manifest stays in Landing. A complete reference batch has <strong>seven Landing blobs and six Bronze CSVs</strong>. The old <code>main</code> branch procedure <code>scripts/bronze/proc_load_bronze.sql</code> truncates and reloads tables. The Azure implementation keeps separate snapshot directories. It never executes the SQL scripts or writes Silver or Gold.</p>
+<p>The manifest stays in Landing. A complete reference batch has <strong>seven Landing blobs and six Bronze CSVs</strong>. The SQL Server procedure <code>scripts/bronze/proc_load_bronze.sql</code> truncates and reloads tables. The Azure implementation keeps separate snapshot directories. It never executes the SQL scripts or writes Silver or Gold.</p>
 <h2 id="s2">2. Start from the command<a href="#top">↑ Diagram</a></h2>
 <p><a href="../../src/orchestration/transfer.py">transfer.py</a> is the entry point for Azure operations. <a href="../../src/ingestion/ingest.py">ingest.py</a> is also executable by itself. A shell invocation runs one command and exits. There is no background watcher.</p>
 <div class="scroll"><table>
@@ -590,27 +590,27 @@ article h2 a{float:right;font:500 12px var(--font-mono);text-decoration:none;mar
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/bootstrap/main.tf">bootstrap/main.tf</a> and <a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/backend.tf">backend.tf</a></td>
+<td><a href="../../infra/terraform/bootstrap/main.tf">bootstrap/main.tf</a> and <a href="../../infra/terraform/backend.tf">backend.tf</a></td>
 <td>Separate remote state storage and Azure AD authentication for the backend. The dev state key is <code>platform/dev/terraform.tfstate</code>. State is independent of the batch manifest.</td>
 </tr>
 <tr>
-<td><a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/versions.tf">versions.tf</a>, <a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/providers.tf">providers.tf</a>, <a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/variables.tf">variables.tf</a>, <a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/environments/dev.tfvars">environments/dev.tfvars</a></td>
+<td><a href="../../infra/terraform/versions.tf">versions.tf</a>, <a href="../../infra/terraform/providers.tf">providers.tf</a>, <a href="../../infra/terraform/variables.tf">variables.tf</a>, <a href="../../infra/terraform/environments/dev.tfvars">environments/dev.tfvars</a></td>
 <td>Terraform and provider constraints, subscription selection, environment and location.</td>
 </tr>
 <tr>
-<td><a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/main.tf">main.tf</a> and <a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/storage.tf">storage.tf</a></td>
+<td><a href="../../infra/terraform/main.tf">main.tf</a> and <a href="../../infra/terraform/storage.tf">storage.tf</a></td>
 <td>Resource group, ADLS Gen2 account with Shared Key disabled, private Landing, Bronze, Silver and Gold containers.</td>
 </tr>
 <tr>
-<td><a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/data_factory.tf">data_factory.tf</a> and <a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/identities.tf">identities.tf</a></td>
+<td><a href="../../infra/terraform/data_factory.tf">data_factory.tf</a> and <a href="../../infra/terraform/identities.tf">identities.tf</a></td>
 <td>Factory, system identity, separate uploader identity and container-scoped role assignments.</td>
 </tr>
 <tr>
-<td><a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/dev_test_access.tf">dev_test_access.tf</a></td>
+<td><a href="../../infra/terraform/dev_test_access.tf">dev_test_access.tf</a></td>
 <td>Optional temporary dev operator grants. No user receives access by default.</td>
 </tr>
 <tr>
-<td><a href="https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/outputs.tf">outputs.tf</a></td>
+<td><a href="../../infra/terraform/outputs.tf">outputs.tf</a></td>
 <td>Resource names and endpoints for configuration. See the mapping below.</td>
 </tr>
 </tbody>
@@ -663,7 +663,7 @@ SNAPSHOT_REPO="$REPO" uv run --locked pytest -q
 <pre><code class="language-bash">az account show --query '{name:name,state:state}' -o table
 export AZURE_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
 export ARM_SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID"
-tf="${INFRA_REPO:?Set INFRA_REPO to the absolute path of your infra checkout}/infra/terraform"
+tf="${INFRA_REPO:-$REPO}/infra/terraform"
 export AZURE_STORAGE_ACCOUNT="$(terraform -chdir="$tf" output -raw storage_account_name)"
 export AZURE_RESOURCE_GROUP="$(terraform -chdir="$tf" output -raw resource_group_name)"
 export AZURE_DATA_FACTORY="$(terraform -chdir="$tf" output -raw data_factory_name)"

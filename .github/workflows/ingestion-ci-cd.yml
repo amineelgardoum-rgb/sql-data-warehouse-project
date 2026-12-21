@@ -2,7 +2,7 @@ name: Ingestion CI and dev deployment
 
 on:
   push:
-    branches: [ingestion, 'feature/ingestion/**']
+    branches: [main, ingestion, 'feature/ingestion/**']
     paths: &application
       - 'src/ingestion/**'
       - 'src/orchestration/**'
@@ -13,7 +13,7 @@ on:
       - 'uv.lock'
       - '.github/workflows/ingestion-ci-cd.yml'
   pull_request:
-    branches: [ingestion]
+    branches: [main]
     paths: *application
   workflow_dispatch:
 
@@ -52,7 +52,7 @@ jobs:
 
   deploy-dev:
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/ingestion' && github.repository == 'amineelgardoum-rgb/sql-data-warehouse-project'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'amineelgardoum-rgb/sql-data-warehouse-project'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     concurrency:

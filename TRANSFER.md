@@ -47,13 +47,11 @@ export AZURE_RESOURCE_GROUP=rg-dwh-dev-1514fa328b
 export AZURE_DATA_FACTORY=adf-dwh-dev-1514fa328b
 ```
 
-For Terraform commands, set `INFRA_REPO` to the root of a separate checkout
-of the `infra` branch. To create one from a local branch, run
-`git worktree add ../warehouse-infra infra` from the application root and
-`export INFRA_REPO="$(cd ../warehouse-infra && pwd)"`. Follow the
-[Terraform runbook](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/README.md) to initialize that checkout.
+Terraform commands use this checkout by default. Set `INFRA_REPO` only if
+using a different, initialized checkout. Follow the
+[Terraform runbook](infra/terraform/README.md) to verify the backend.
 
-If necessary, [the optional dev role configuration](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/dev_test_access.tf)
+If necessary, [the optional dev role configuration](infra/terraform/dev_test_access.tf)
 uses two temporary container assignments. It defaults to no grants. Use it only
 with explicit approval, together with the full existing Terraform root and
 its initialized dev backend. Never apply an isolated copy of this file by itself.
@@ -61,7 +59,7 @@ Review the plan before applying it. Expect Storage Blob Data Contributor on
 Landing and Storage Blob Data Reader on Bronze for the signed-in user.
 
 ```bash
-tf="${INFRA_REPO:?Set INFRA_REPO to the absolute path of your infra checkout}/infra/terraform"
+tf="${INFRA_REPO:-$REPO}/infra/terraform"
 export TF_VAR_dev_test_user_object_id="$(az ad signed-in-user show --query id -o tsv)"
 terraform -chdir="$tf" plan -var-file=environments/dev.tfvars -out=access.tfplan
 terraform -chdir="$tf" show access.tfplan

@@ -6,7 +6,7 @@
 
 **Start with one question. Where are the bytes right now?** The dry run reads Git. Upload publishes a complete batch in Landing. Run tells Azure Data Factory (ADF) to copy the files to Bronze. Verification reads Bronze back. Python runs on the local machine today. ADF executes the copy in Azure.
 
-This describes the working tree on `ingestion`. The local snapshot tests exercise simulated storage. The last development access check denied the local user access to list blobs in both containers. The live copy remains unverified.
+This describes the ingestion code on `main`. The local snapshot tests exercise simulated storage. The last development access check denied the local user access to list blobs in both containers. The live copy remains unverified.
 
 ## 1. Follow one file
 
@@ -22,7 +22,7 @@ Trace `source_crm/cust_info.csv` through the reference commit `60ff51b26886a094c
 | Child pipeline | `folder=batches/B/source_crm`, `filename=cust_info.csv` | Two binary datasets use the same parameters and different containers. |
 | Bronze | `bronze/batches/B/source_crm/cust_info.csv` | Python downloads this copy. Both byte length and SHA-256 must match the Git file. |
 
-The manifest stays in Landing. A complete reference batch has **seven Landing blobs and six Bronze CSVs**. The old `main` branch procedure `scripts/bronze/proc_load_bronze.sql` truncates and reloads tables. The Azure implementation keeps separate snapshot directories. It never executes the SQL scripts or writes Silver or Gold.
+The manifest stays in Landing. A complete reference batch has **seven Landing blobs and six Bronze CSVs**. The SQL Server procedure `scripts/bronze/proc_load_bronze.sql` truncates and reloads tables. The Azure implementation keeps separate snapshot directories. It never executes the SQL scripts or writes Silver or Gold.
 
 ## 2. Start from the command
 
@@ -104,12 +104,12 @@ The Python process receives names and subscription settings through environment 
 
 | Files under infra/terraform | Responsibility |
 | --- | --- |
-| [bootstrap/main.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/bootstrap/main.tf) and [backend.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/backend.tf) | Separate remote state storage and Azure AD authentication for the backend. The dev state key is `platform/dev/terraform.tfstate`. State is independent of the batch manifest. |
-| [versions.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/versions.tf), [providers.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/providers.tf), [variables.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/variables.tf), [environments/dev.tfvars](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/environments/dev.tfvars) | Terraform and provider constraints, subscription selection, environment and location. |
-| [main.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/main.tf) and [storage.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/storage.tf) | Resource group, ADLS Gen2 account with Shared Key disabled, private Landing, Bronze, Silver and Gold containers. |
-| [data_factory.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/data_factory.tf) and [identities.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/identities.tf) | Factory, system identity, separate uploader identity and container-scoped role assignments. |
-| [dev_test_access.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/dev_test_access.tf) | Optional temporary dev operator grants. No user receives access by default. |
-| [outputs.tf](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/outputs.tf) | Resource names and endpoints for configuration. See the mapping below. |
+| [bootstrap/main.tf](../../infra/terraform/bootstrap/main.tf) and [backend.tf](../../infra/terraform/backend.tf) | Separate remote state storage and Azure AD authentication for the backend. The dev state key is `platform/dev/terraform.tfstate`. State is independent of the batch manifest. |
+| [versions.tf](../../infra/terraform/versions.tf), [providers.tf](../../infra/terraform/providers.tf), [variables.tf](../../infra/terraform/variables.tf), [environments/dev.tfvars](../../infra/terraform/environments/dev.tfvars) | Terraform and provider constraints, subscription selection, environment and location. |
+| [main.tf](../../infra/terraform/main.tf) and [storage.tf](../../infra/terraform/storage.tf) | Resource group, ADLS Gen2 account with Shared Key disabled, private Landing, Bronze, Silver and Gold containers. |
+| [data_factory.tf](../../infra/terraform/data_factory.tf) and [identities.tf](../../infra/terraform/identities.tf) | Factory, system identity, separate uploader identity and container-scoped role assignments. |
+| [dev_test_access.tf](../../infra/terraform/dev_test_access.tf) | Optional temporary dev operator grants. No user receives access by default. |
+| [outputs.tf](../../infra/terraform/outputs.tf) | Resource names and endpoints for configuration. See the mapping below. |
 
 | Principal | Landing | Bronze | Job |
 | --- | --- | --- | --- |
@@ -145,7 +145,7 @@ Use the initialized development backend and confirm the Azure CLI subscription. 
 az account show --query '{name:name,state:state}' -o table
 export AZURE_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
 export ARM_SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID"
-tf="${INFRA_REPO:?Set INFRA_REPO to the absolute path of your infra checkout}/infra/terraform"
+tf="${INFRA_REPO:-$REPO}/infra/terraform"
 export AZURE_STORAGE_ACCOUNT="$(terraform -chdir="$tf" output -raw storage_account_name)"
 export AZURE_RESOURCE_GROUP="$(terraform -chdir="$tf" output -raw resource_group_name)"
 export AZURE_DATA_FACTORY="$(terraform -chdir="$tf" output -raw data_factory_name)"
