@@ -1,0 +1,15 @@
+name: Ingestion CI and dev deployment
+
+# Register the manual action on the default branch. The ingestion branch owns the jobs.
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  select-branch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Explain which branch to select
+        run: |
+          echo "::error::Choose ingestion in the Run workflow branch menu."
+          exit 1
