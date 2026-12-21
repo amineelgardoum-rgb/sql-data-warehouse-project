@@ -11,5 +11,4 @@ __pycache__/
 /artifacts/
 /manifest.json
 /adf-preview.json
-/infra/
 *.csv
