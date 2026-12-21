@@ -1,0 +1,148 @@
+name: Validate CSVs and ingest dev Bronze
+
+on:
+  push:
+    branches: [dataset]
+    paths: ['datasets/**.[cC][sS][vV]']
+  pull_request:
+    branches: [dataset]
+    paths: ['datasets/**.[cC][sS][vV]']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REPO: ${{ github.workspace }}/snapshot
+  REF: ${{ github.sha }}
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/dataset' && !github.event.deleted)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      code_sha: ${{ steps.release.outputs.sha }}
+      batch_id: ${{ steps.manifest.outputs.batch }}
+    steps:
+      - name: Resolve one tested application commit
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: ${{ vars.INGESTION_CODE_SHA }}
+        run: |
+          code="$PIN"
+          if [[ -z "$code" ]]; then
+            code=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ingestion-ci-cd.yml/runs" \
+              -f branch=ingestion -f event=push -f status=success -f per_page=1 \
+              --jq '.workflow_runs[0].head_sha // empty')
+          fi
+          if [[ ! "$code" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Deploy from ingestion first or set INGESTION_CODE_SHA to a reviewed commit."
+            exit 1
+          fi
+          echo "sha=$code" >> "$GITHUB_OUTPUT"
+          echo "CODE_SHA=$code" >> "$GITHUB_ENV"
+
+      # Never execute a Makefile, script or dependency definition from the data branch.
+      - &checkout-app
+        name: Check out pinned application
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.CODE_SHA }}
+          path: app
+          persist-credentials: false
+
+      - &checkout-snapshot
+        name: Check out the exact event snapshot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: snapshot
+          persist-credentials: false
+
+      - &setup-uv
+        name: Set up Python and uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.17"
+          python-version: "3.12"
+          working-directory: app
+          enable-cache: false
+
+      - name: Validate snapshot and record the batch
+        id: manifest
+        working-directory: app
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$CODE_SHA"
+          test "$(git -C "$REPO" rev-parse HEAD)" = "$REF"
+          make dry-run ENV=dev > "$RUNNER_TEMP/manifest.json"
+          batch=$(jq -er '.batch_id' "$RUNNER_TEMP/manifest.json")
+          echo "batch=$batch" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Snapshot validation'
+            echo "- Application commit: $CODE_SHA"
+            echo "- Dataset commit: $REF"
+            echo "- Batch: $batch"
+            jq -r '"- Files: \(.files | length)\n- Source rows: \(.total_rows)"' "$RUNNER_TEMP/manifest.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ingest-dev:
+    needs: validate
+    if: github.repository == 'amineelgardoum-rgb/sql-data-warehouse-project' && github.ref == 'refs/heads/dataset' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    concurrency:
+      group: warehouse-ingestion-dev-${{ needs.validate.outputs.batch_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CODE_SHA: ${{ needs.validate.outputs.code_sha }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.DEV_AZURE_SUBSCRIPTION_ID }}
+      AZURE_CORE_OUTPUT: none
+      AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+    steps:
+      - *checkout-app
+      - *checkout-snapshot
+      - *setup-uv
+
+      - name: Confirm the validated inputs
+        working-directory: app
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$CODE_SHA"
+          test "$(git -C "$REPO" rev-parse HEAD)" = "$REF"
+
+      - name: Sign in as the dev ingestion runner
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ vars.DEV_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.DEV_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.DEV_AZURE_SUBSCRIPTION_ID }}
+
+      - name: Upload, run ADF and verify Bronze
+        working-directory: app
+        shell: bash
+        run: |
+          make ingest ENV=dev | tee "$RUNNER_TEMP/transfer.jsonl"
+
+      - name: Report the ADF run and verification events
+        if: always()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/transfer.jsonl"
+          if [[ -f "$log" ]]; then
+            jq -Rr 'fromjson? |
+              if .event == "submitted" then "- ADF master run ID: \(.run_id)"
+              elif .event == "already_verified" then "- Bronze already matched. Skipped ADF."
+              elif .event == "bronze_verified" and (has("run_id") | not) then "- Independent Bronze check passed for \(.files) files."
+              elif .event == "failed_activity" then "- ADF activity failed. Inspect the run in Monitor."
+              else empty end' "$log" >> "$GITHUB_STEP_SUMMARY"
+          fi
