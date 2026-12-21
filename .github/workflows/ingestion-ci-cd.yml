@@ -1,15 +1,93 @@
 name: Ingestion CI and dev deployment
 
-# Register the manual action on the default branch. The ingestion branch owns the jobs.
-on: workflow_dispatch
+on:
+  push:
+    branches: [ingestion, 'feature/ingestion/**']
+    paths: &application
+      - 'src/ingestion/**'
+      - 'src/orchestration/**'
+      - 'config/sources.yml'
+      - 'tests/**/*.py'
+      - 'Makefile'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - '.github/workflows/ingestion-ci-cd.yml'
+  pull_request:
+    branches: [ingestion]
+    paths: *application
+  workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
-  select-branch:
+  test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - name: Explain which branch to select
+      - name: Check out application
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+
+      - name: Check out the fixed integration fixture
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 60ff51b26886a094ce1cf7750c051c1461fdecaa
+          path: fixture
+          persist-credentials: false
+
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.17"
+          python-version: "3.12"
+          working-directory: app
+          enable-cache: false
+
+      - name: Check formatting, lint, unit tests and in-memory integration
+        working-directory: app
+        run: make check REPO="$GITHUB_WORKSPACE/fixture"
+
+  deploy-dev:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/ingestion' && github.repository == 'amineelgardoum-rgb/sql-data-warehouse-project'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: warehouse-deploy-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ vars.DEV_AZURE_SUBSCRIPTION_ID }}
+      AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - name: Check out the tested application commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.17"
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Sign in as the dev ADF publisher
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ vars.DEV_ADF_PUBLISHER_CLIENT_ID }}
+          tenant-id: ${{ vars.DEV_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.DEV_AZURE_SUBSCRIPTION_ID }}
+
+      - name: Publish the six ADF copy objects
+        shell: bash
         run: |
-          echo "::error::Choose ingestion in the Run workflow branch menu."
-          exit 1
+          make deploy ENV=dev
+          echo "Deployed application commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

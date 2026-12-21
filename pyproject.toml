@@ -1,0 +1,18 @@
+[project]
+name = "warehouse-ingestion"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2,<3",
+    "PyYAML>=6,<7",
+    "azure-mgmt-datafactory>=9,<10",
+    "azure-identity>=1.17,<2",
+    "azure-storage-blob>=12.20,<13",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
