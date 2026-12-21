@@ -1,0 +1,4 @@
+# Only for initial bootstrap, before the Azure Blob backend exists.
+terraform {
+  backend "local" {}
+}
