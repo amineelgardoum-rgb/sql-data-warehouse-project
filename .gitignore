@@ -15,3 +15,6 @@ __pycache__/
 /artifacts/
 /manifest.json
 /adf-preview.json
+
+# Local Terraform caches, plans and state left when switching branches
+/infra/

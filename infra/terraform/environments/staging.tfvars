@@ -1,2 +1,0 @@
-environment = "staging"
-location    = "germanywestcentral"

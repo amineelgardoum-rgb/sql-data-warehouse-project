@@ -5,15 +5,75 @@ one Git snapshot and produces a **batch manifest**, a JSON inventory of the
 files and their checksums. A second command uses the Azure SDK to generate
 Azure Data Factory (ADF) definitions for counting new business keys in Bronze.
 
-**Both commands run locally.** They print JSON and need no Azure login. They
-do not upload files, publish ADF objects, start compute or change Terraform
-state. The Azure infrastructure is deployed. The ingestion workflow still
-needs its upload, orchestration and live validation steps.
+**Start with the local preview below.** It prints JSON without an Azure login.
+For uploading, publishing the binary copy pipelines, monitoring a run and
+checking Bronze, see the [ADF and ADLS Gen2 test guide](TRANSFER.md).
+These cloud commands are separate and require Azure permissions. The CDC
+Mapping Data Flow remains a preview and is excluded from the copy test.
+
+## Run ingestion with Make
+
+From the repository root, use GNU Make, Bash, Git, Python 3.11+ and uv.
+Run `make` to list targets. Start ingestion changes from `ingestion` and target
+that branch in pull requests. The [Actions guide](docs/ingestion-actions.md)
+covers delivery. The [walkthrough](docs/ingestion/README.md) traces one batch.
+Terraform lives on `infra` and the SQL warehouse lives on `main`.
+
+```bash
+make setup
+make dry-run              # Validate the dataset branch and print the manifest
+make preview              # Save artifacts/manifest.json and artifacts/adf-preview.json
+make check                # Ruff, unit tests and the in-memory integration test
+```
+
+Set `REF` to a local Git revision and `REPO` to a different dataset checkout
+when needed, for example `make dry-run REF=origin/dataset`. The integration
+test always uses the reference commit below. Use `make test` for unit tests alone.
+
+### Choose an Azure environment
+
+Use `ENV=dev` (default), `ENV=staging` or `ENV=prod` on any Azure target.
+Start by checking the resource names. These commands only resolve names.
+Staging and production need their own infrastructure before ingestion can run.
+
+```bash
+make show-env ENV=dev
+make show-env ENV=staging
+make show-env ENV=prod
+```
+
+Make derives the lake, resource group and factory names from the Terraform naming
+rules using `AZURE_SUBSCRIPTION_ID` or the active Azure CLI subscription. If the
+environments use different subscriptions, supply the appropriate ID with each
+command. Conflicting exported resource names stop the operation. To switch away
+from manually configured names, run
+`unset AZURE_STORAGE_ACCOUNT AZURE_RESOURCE_GROUP AZURE_DATA_FACTORY`.
+For standalone `upload` and `verify` with just a storage account, Make checks
+the environment in the lake name without requiring the Azure CLI.
+
+Review [Azure permissions and costs](TRANSFER.md#azure-prerequisites) first.
+Use `make deploy ENV=dev` for initial ADF publication or after a definition,
+account or file-count change. For an existing deployment, pin the snapshot
+and review it before starting the transfer.
+
+```bash
+export REF="$(git rev-parse --verify 'dataset^{commit}')"
+make dry-run
+make ingest ENV=dev
+```
+
+`make ingest` runs `upload`, `run` and `verify` in order with one commit,
+stopping on the first failure. It leaves Terraform and factory definitions alone.
+After validating a batch, use `make ingest ENV=staging` and then
+`make ingest ENV=prod` with the same `REF` when those environments are ready.
+Each invocation targets one environment. To resume monitoring, use
+`make resume ENV=dev REF=<original-commit> RUN_ID=<master-run-id>` with the
+original environment, commit and master run ID.
 
 ## Run it in five minutes
 
 Use Git, Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). Start in
-the repository root on `feature/python-ingestion`. The CSVs live on the
+the repository root on `ingestion`. The CSVs live on the
 separate `dataset` branch. You can read them without switching branches.
 
 ```bash
@@ -49,7 +109,7 @@ Expected output for this commit only:
 ```
 
 The ADF preview contains three named SDK definitions. It is a review file.
-A separate deployment command will publish each definition when it changes.
+The transfer deployment command publishes only the binary copy workflow.
 
 ## Understand the Python code
 
@@ -70,9 +130,7 @@ A separate deployment command will publish each definition when it changes.
 
 The batch ID hashes the sorted pairs of file paths and SHA-256 checksums.
 A replay of identical files produces the same ID, even at a different Git
-commit. A one-byte change produces a different checksum. The ID alone
-does not prevent duplicate uploads. The future uploader must check for
-an existing completed batch before publishing another manifest.
+commit. A one-byte change produces a different checksum. The uploader verifies existing data at this ID and publishes a ready manifest last.
 
 ### Reference snapshot
 
@@ -133,7 +191,7 @@ comparison. Repeated new keys count once. Neither source file is rewritten.
 A returning key counts as new if it was absent in the previous snapshot.
 The flow returns a count, not a list of changed rows or a database change log.
 
-### Contract for the future master pipeline
+### Contract for future CDC integration
 
 1. Python uploads the original files to Landing and publishes the manifest last.
    ADF copies each file as binary to `bronze/batches/<batch_id>/<path>` and
@@ -155,10 +213,9 @@ The flow returns a count, not a list of changed rows or a database change log.
 | `file` | Current file object, including path, checksum and key columns |
 | `previous_sha256` | Checksum for that path in the previous manifest |
 
-The caller, baseline persistence, `LS_ADLS_GEN2`, binary copy pipelines and
-Azure SDK deployment and monitoring commands are pending. Terraform owns the
-infrastructure. Python will deploy ADF definitions separately from batch runs.
-See the [Terraform setup and runbook](infra/terraform/README.md) for identities,
+The CDC caller and baseline persistence are pending. The binary transfer
+uses a separate deployment command. Terraform owns the infrastructure.
+See the [Terraform setup and runbook](https://github.com/amineelgardoum-rgb/sql-data-warehouse-project/blob/infra/infra/terraform/README.md) for identities,
 container access, state management and the original SQL migration baseline.
 
 ## Test and troubleshoot
